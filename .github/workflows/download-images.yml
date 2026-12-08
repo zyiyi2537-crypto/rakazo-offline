@@ -1,0 +1,52 @@
+name: Package Rakazo images
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: app
+            source: ghcr.io/elie222/rakazo/app:v0.20.0
+            target: ghcr.io/elie222/rakazo/app:latest
+          - name: computer
+            source: ghcr.io/elie222/rakazo/computer:v0.20.0
+            target: ghcr.io/elie222/rakazo/computer:latest
+          - name: postgres
+            source: postgres:16@sha256:e17e86066e5ef83e0952a9347f5c792b7ece00972e2aa787a6986f471b3dd3d5
+            target: postgres:16
+          - name: busybox
+            source: busybox:1
+            target: busybox:1
+
+    steps:
+      - name: Download and package image
+        shell: bash
+        env:
+          SOURCE_IMAGE: ${{ matrix.source }}
+          LOCAL_IMAGE: ${{ matrix.target }}
+          IMAGE_NAME: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          docker pull --platform linux/amd64 "$SOURCE_IMAGE"
+          if [[ "$SOURCE_IMAGE" != "$LOCAL_IMAGE" ]]; then
+            docker tag "$SOURCE_IMAGE" "$LOCAL_IMAGE"
+          fi
+          docker image save "$LOCAL_IMAGE" |
+            gzip -1 > "rakazo-${IMAGE_NAME}.tar.gz"
+
+      - name: Upload downloadable file
+        uses: actions/upload-artifact@v7
+        with:
+          path: rakazo-${{ matrix.name }}.tar.gz
+          archive: false
+          retention-days: 3
+          if-no-files-found: error
